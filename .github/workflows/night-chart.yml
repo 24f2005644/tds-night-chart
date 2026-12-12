@@ -1,0 +1,55 @@
+name: night-chart-watcher
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      run_minutes:
+        description: "Minutes to watch"
+        default: "50"
+      selftest:
+        description: "Run the agent on the fake chart instead (no submit)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# One watcher at a time; the next scheduled run waits in the queue, so coverage is continuous.
+concurrency:
+  group: night-chart
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install browser and agent
+        run: |
+          pip install --quiet playwright requests pandas numpy
+          python -m playwright install --with-deps chromium
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Watch for the chart
+        env:
+          EXAM_EMAIL: ${{ secrets.EXAM_EMAIL }}
+          QUIZ_SIGN: ${{ secrets.QUIZ_SIGN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RUN_MINUTES: ${{ github.event.inputs.run_minutes || '50' }}
+          SELFTEST: ${{ github.event.inputs.selftest || 'false' }}
+        run: |
+          git config user.name "night-chart-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python watcher.py
