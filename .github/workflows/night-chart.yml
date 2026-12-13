@@ -51,18 +51,9 @@ jobs:
           RUN_MINUTES: ${{ github.event.inputs.run_minutes || '50' }}
           SELFTEST: ${{ github.event.inputs.selftest || 'false' }}
         run: |
-          # With no Anthropic key, route Claude Code through AI Pipe's OpenRouter passthrough.
-          if [ -z "$ANTHROPIC_API_KEY" ] && [ -n "$AIPIPE_TOKEN" ]; then
-            export ANTHROPIC_BASE_URL="https://aipipe.org/openrouter"
-            export ANTHROPIC_AUTH_TOKEN="$AIPIPE_TOKEN"
-            export ANTHROPIC_API_KEY=""
-            export AGENT_MODEL="${{ vars.AGENT_MODEL || 'anthropic/claude-sonnet-4.5' }}"
-            # Small reply cap so OpenRouter's affordability pre-check passes; name the helper model too.
-            export CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000
-            export ANTHROPIC_DEFAULT_HAIKU_MODEL="anthropic/claude-haiku-4.5"
-            export ANTHROPIC_SMALL_FAST_MODEL="anthropic/claude-haiku-4.5"
-            echo "Using AI Pipe ($AGENT_MODEL)"
-          fi
+          # With an Anthropic key the watcher runs Claude Code; otherwise agent.py uses AI Pipe
+          # (OpenAI / Gemini models, tried in the order of the AGENT_MODELS repo variable if set).
+          if [ -n "${{ vars.AGENT_MODELS }}" ]; then export AGENT_MODELS="${{ vars.AGENT_MODELS }}"; fi
           git config user.name "night-chart-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python watcher.py

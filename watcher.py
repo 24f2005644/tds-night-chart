@@ -107,13 +107,16 @@ def run_agent(chart_url, feedback=""):
     if feedback:
         prompt += "\n\n## Feedback from the previous attempt\n" + feedback
     env = dict(os.environ, CHART_URL=chart_url)
-    cmd = ["claude", "-p", prompt, "--model", os.environ.get("AGENT_MODEL", "opus"),
-           "--dangerously-skip-permissions", "--max-turns", "80", "--output-format", "text"]
-    log("starting agent")
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        cmd = ["claude", "-p", prompt, "--model", os.environ.get("AGENT_MODEL", "opus"),
+               "--dangerously-skip-permissions", "--max-turns", "80", "--output-format", "text"]
+    else:  # AI Pipe: our own tool loop over OpenAI / Gemini models
+        cmd = [sys.executable, os.path.join(ROOT, "agent.py"), os.path.join(ROOT, "agent_prompt.md"), feedback]
+    log("starting agent:", cmd[0] if cmd[0] == "claude" else "agent.py (AI Pipe)")
     t = time.time()
     try:
         r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=AGENT_TIMEOUT)
-        out = (r.stdout or "")[-3000:]
+        out = (r.stdout or "")[-6000:] + (r.stderr or "")[-2000:]
         log(f"agent finished in {time.time()-t:.0f}s, exit {r.returncode}")
     except subprocess.TimeoutExpired:
         out = "agent timed out"
