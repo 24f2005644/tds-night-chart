@@ -20,7 +20,7 @@ ROUTES = {
     "gemini": "https://aipipe.org/geminiv1beta/openai/chat/completions",
     "openrouter": "https://aipipe.org/openrouter/v1/chat/completions",
 }
-DEFAULT_MODELS = "openai:gpt-5-mini,openai:gpt-4.1-mini,gemini:gemini-2.5-flash,openai:gpt-4o-mini"
+DEFAULT_MODELS = "openai:gpt-4.1,openai:gpt-4.1-mini,gemini:gemini-2.5-flash,openai:gpt-4o-mini"
 MAX_TURNS = int(os.environ.get("AGENT_MAX_TURNS", "45"))
 TOKEN = os.environ.get("AIPIPE_TOKEN", "")
 SECRETS = [s for s in (os.environ.get("QUIZ_SIGN"), os.environ.get("EXAM_EMAIL"), TOKEN) if s]
