@@ -176,6 +176,12 @@ def selftest():
     sys.exit(0 if ok == len(truth["values"]) else 1)
 
 
+def stop_chain(reason):
+    """Tell the workflow not to start another watcher run."""
+    os.makedirs(WORK, exist_ok=True)
+    open(os.path.join(WORK, "stop"), "w").write(reason)
+
+
 def main():
     if not EMAIL or not SIGN:
         sys.exit("EXAM_EMAIL and QUIZ_SIGN secrets are required")
@@ -191,11 +197,13 @@ def main():
             failures += 1
             log("status error:", str(e).replace(SIGN, "***").replace(EMAIL, "***"))
             if failures >= 6:
+                stop_chain("status keeps failing")
                 sys.exit("status keeps failing - is QUIZ_SIGN expired? Update the secret.")
             time.sleep(POLL_SECONDS)
             continue
         if st.get("score", 0) >= 1:
             log("already have full marks (score", st["score"], "); nothing to do")
+            stop_chain("full marks")
             return
         if st.get("active"):
             log("CHART OPEN, deadline", st.get("deadline"))
