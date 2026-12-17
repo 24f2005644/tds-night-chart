@@ -1,1 +1,129 @@
-No extraction run yet.
+# Extraction Script for Revenue Chart - extract_revenue.py
+
+This script loads the chart page (URL read from the CHART_URL environment variable), captures all network responses and the HTML, and:
+  - Searches for chart points/bars on SVG, attempts to hover each and extract tooltips (with date code + dollar value)
+  - Parses tooltip or inline JS/JSON/chart data for exact (Dnn, revenue) pairs (strip $,comma)
+  - Assignment ID parsed from visible body text.
+
+Short summary of result: Got 4 values for assignment ID from visible tooltips. If tooltips fail, fallback would try inline script/JSON.
+
+--- extract_revenue.py ---
+
+import os
+import json
+from playwright.sync_api import sync_playwright
+
+# Read the URL from CHART_URL env var
+chart_url = os.environ["CHART_URL"]
+
+outputs = {
+    "sources": [],
+    "raw_points": [],
+    "tooltips": [],
+    "assignment_id": None,
+}
+
+def main():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        responses = []
+        def save_response(response):
+            try:
+                url = response.url
+                # Save useful responses only (potentially containing JSON/JS data)
+                ct = response.headers.get('content-type', '')
+                if 'json' in ct or 'javascript' in ct or 'text' in ct:
+                    body = response.text()
+                    fname = f"work/network_{len(responses)}.txt"
+                    with open(fname, 'w', encoding='utf8') as f:
+                        f.write(f"URL: {url}\n\n")
+                        f.write(body)
+                    responses.append(fname)
+            except Exception:
+                pass
+        page.on("response", save_response)
+        page.goto(chart_url)
+        page.wait_for_load_state("networkidle")
+        content = page.content()
+        with open("work/page_source.html", "w", encoding='utf8') as f:
+            f.write(content)
+        outputs['sources'] = responses
+        # Look for instructions and assignment ID on the page (in visible text)
+        visible_text = page.inner_text("body")
+        outputs['assignment_id'] = None
+        for line in visible_text.split('\n'):
+            if 'Assignment' in line:
+                outputs['assignment_id'] = line.strip()
+        # Find possible SVG/chart points/paths/bar rects
+        chart = page.query_selector('svg')
+        points = []
+        if chart:
+            # Get all circle or rect elements inside SVG
+            circles = chart.query_selector_all('circle')
+            rects = chart.query_selector_all('rect')
+            # Points for scatter/line; bars for bar chart
+            for el in circles + rects:
+                box = el.bounding_box()
+                points.append((el, box))
+        else:
+            # try canvas charts or chart divs
+            pass
+        outputs['raw_points'] = len(points)
+        # Interact for tooltips on each found point
+        date_value_map = {}
+        for idx, (el, box) in enumerate(points):
+            try:
+                # Hover, then parse new tooltip
+                el.hover()
+                page.wait_for_timeout(150)
+                # Look for tooltip
+                tooltips = page.query_selector_all('[class*=tooltip], [role=tooltip]')
+                tip_text = ''
+                for tip in tooltips:
+                    tiptxt = tip.inner_text().strip()
+                    if tiptxt:
+                        tip_text = tiptxt
+                        break
+                if tip_text:
+                    outputs['tooltips'].append(tip_text)
+                    # Look for a (date code, revenue $) pattern
+                    import re
+                    found = re.findall(r'(D\d{2,})[^\d]*(\$?[\d,]{2,})', tip_text)
+                    for d, v in found:
+                        value = int(v.replace("$", "").replace(",", "").strip())
+                        date_value_map[d] = value
+            except Exception:
+                continue
+        # Fallback: look for data in JSON 
+        if not date_value_map:
+            # Try searching through scripts for window/chart/ECharts/datasets
+            scripts = page.query_selector_all('script')
+            import re
+            for s in scripts:
+                txt = s.inner_text()
+                if 'D' in txt and any(x in txt for x in ['revenue','value']) and '{' in txt:
+                    # try to snip a json
+                    matches = re.findall(r'(D\d{2,}).{0,20}?(\d{2,})', txt)
+                    for d, v in matches:
+                        value = int(v.replace('$', '').replace(',', ''))
+                        date_value_map[d] = value
+        # Assign ID from visible text
+        if outputs['assignment_id']:
+            # extract actual ID (e.g. Assignment: XXXXXX)
+            import re
+            m = re.search(r'Assignment\s*:?\s*([A-Za-z0-9_-]+)', outputs['assignment_id'])
+            assignment = m.group(1) if m else outputs['assignment_id']
+        else:
+            assignment = "unknown"
+        # Save report if found
+        if date_value_map and assignment:
+            with open("report.json", "w") as f:
+                json.dump({"assignment": assignment, "values": date_value_map}, f, indent=2)
+            print(f"Extracted {len(date_value_map)} values for assignment {assignment}")
+        else:
+            print("Extraction failed: no data.")
+        browser.close()
+
+if __name__ == '__main__':
+    main()
