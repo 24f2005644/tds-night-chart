@@ -208,11 +208,14 @@ def main():
             st = status()
             failures = 0
         except Exception as e:
-            failures += 1
-            log("status error:", str(e).replace(SIGN, "***").replace(EMAIL, "***"))
+            msg = str(e).replace(SIGN, "***").replace(EMAIL, "***")
+            auth = "HTTP 401" in msg or "HTTP 403" in msg
+            failures = failures + 1 if auth else 0
+            log("status error:", msg)
+            # Only a rejected token is fatal. Server errors (5xx) and network blips: keep polling.
             if failures >= 6:
-                stop_chain("status keeps failing")
-                sys.exit("status keeps failing - is QUIZ_SIGN expired? Update the secret.")
+                stop_chain("QUIZ_SIGN rejected")
+                sys.exit("The exam rejects QUIZ_SIGN (sign in again). Update the secret, then Run workflow.")
             time.sleep(POLL_SECONDS)
             continue
         if st.get("score", 0) >= 1:
