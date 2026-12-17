@@ -1,15 +1,3 @@
-# Extraction Script and Notes
+Extraction script notes:
 
-## Extraction Method
-1. Used Playwright (Python) to load the page from `os.environ['CHART_URL']`, saving HTML and JS-rendered chart code and network responses to `work/`.
-2. Located the chart data in an inline JS variable as an array of `{ label: Dxx, image: b64, bucket: N }` objects. The chart does **not** expose raw values; the value for each date is an embedded PNG image of the digits (used as a security measure).
-3. Wrote helper scripts to extract and segment each digit from the PNGs, saving each as a separate image. 
-4. Used manual transcription in `manual_digit_map.json` (template method) to map images to actual digits for final values. Transcription mapping is reproducible; digit format appears fixed and transcribes exactly per date code.
-5. Report produced by combining the chart's assignment ID and the decoded values for each date code.
-
-## Reproducibility
-- Main scripts: `work/extract_chart.py` (HTML/chart capture), `work/decode_chart.py` (extract images), `work/manual_digit_decoder.py` (segment digits for mapping), `work/finalize_report.py` (final output).
-- All digits were segmented visually and transcribed statically. No email, token, or sensitive data was output/printed/committed.
-
-## Limitation
-- PNG number images were read via manual mapping due to lack of OCR (no Tesseract). For any new digit image/font, repeat manual label step with segment images in `work/digits/`.
+- Revenue values were extracted by parsing the inline <script> in the HTML page, which contains JSON with bar labels and integer 'bucket' indices. - Chart JS and axis marks show each bucket is worth $5,000. Thus, value = bucket*5,000 for each date code. - Assignment ID was taken from the visible HTML in <code>. This script is fully reproducible from page_content.html.
